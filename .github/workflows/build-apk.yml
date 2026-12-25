@@ -12,35 +12,38 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Lay ma nguon
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Cai dat Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Cai dat Java
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Cai dat cac thu vien
+      - name: Install dependencies
+        working-directory: kinh_lup_lich_su_github
         run: npm install
 
-      - name: Tao du an Android
+      - name: Generate Android project
+        working-directory: kinh_lup_lich_su_github
         run: npx cap add android
 
-      - name: Dong bo ung dung
+      - name: Sync web app
+        working-directory: kinh_lup_lich_su_github
         run: npx cap sync android
 
-      - name: Bien dich APK
-        working-directory: android
+      - name: Build APK
+        working-directory: kinh_lup_lich_su_github/android
         run: ./gradlew assembleDebug
 
-      - name: Tai APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: kinh-lup-lich-su-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: kinh_lup_lich_su_github/android/app/build/outputs/apk/debug/app-debug.apk
