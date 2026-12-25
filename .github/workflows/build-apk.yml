@@ -1,0 +1,46 @@
+
+name: Build Kinh Lup Lich Su APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Lay ma nguon
+        uses: actions/checkout@v4
+
+      - name: Cai dat Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Cai dat Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Cai dat cac thu vien
+        run: npm install
+
+      - name: Tao du an Android
+        run: npx cap add android
+
+      - name: Dong bo ung dung
+        run: npx cap sync android
+
+      - name: Bien dich APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Tai APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinh-lup-lich-su-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
