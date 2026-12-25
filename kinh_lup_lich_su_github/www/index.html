@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Kính Lúp Lịch Sử - Android</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        html, body {
+            font-family: 'Inter', sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+            height: 100dvh;
+            width: 100vw;
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+            touch-action: manipulation;
+        }
+        @keyframes scan {
+            0% { top: 4%; opacity: 0.7; }
+            50% { top: 94%; opacity: 1; }
+            100% { top: 4%; opacity: 0.7; }
+        }
+        .scanner-line {
+            position: absolute;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, #38bdf8, #0284c7, #38bdf8, transparent);
+            box-shadow: 0 0 16px #38bdf8;
+            animation: scan 1.5s ease-in-out infinite;
+            z-index: 25;
+        }
+        .mode-btn-active {
+            background-color: #0284c7 !important;
+            color: #ffffff !important;
+            border-color: #7dd3fc !important;
+            box-shadow: 0 0 12px rgba(14, 165, 233, 0.55);
+        }
+        .mode-btn-inactive {
+            background-color: #1e293b !important;
+            color: #cbd5e1 !important;
+            border-color: #475569 !important;
+        }
+    </style>
+</head>
+<body class="flex flex-col select-none">
+
+    <!-- THANH TRẠNG THÁI TRÊN CÙNG -->
+    <header class="shrink-0 flex items-center justify-between px-3 py-2 bg-slate-900/95 border-b border-slate-700 z-30">
+        <div class="flex items-center gap-2 min-w-0">
+            <span id="statusDot" class="w-3 h-3 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_#34d399]"></span>
+            <span id="statusText" class="text-xs font-bold text-slate-200 truncate">Sẵn sàng</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <span id="latencyBadge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-emerald-400 border border-slate-600">0.00s</span>
+            <label for="imageUpload" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[11px] font-bold cursor-pointer active:scale-95 transition flex items-center gap-1">
+                <i class="fa-solid fa-image"></i> Chụp/Ảnh
+            </label>
+            <input type="file" id="imageUpload" accept="image/*" class="hidden">
+        </div>
+    </header>
+
+    <!-- BANNER THÔNG BÁO LỖI / CHẾ ĐỘ -->
+    <div id="diagBanner" class="hidden shrink-0 px-3 py-2 bg-amber-950/90 border-b border-amber-500/40 text-amber-200 text-[11px] flex items-center justify-between gap-2 z-30">
+        <span id="diagText" class="leading-snug"></span>
+        <button type="button" id="btnCloseDiag" class="text-amber-300 px-1.5 py-0.5 font-bold">✕</button>
+    </div>
+
+    <!-- KHU VỰC MÀN HÌNH CHÍNH (CAMERA / ĐANG XỬ LÝ / TRẢ LỜI CHỮ) -->
+    <main class="relative flex-1 min-h-0 overflow-hidden bg-slate-950">
+
+        <!-- 1. MÀN HÌNH CAMERA (MẶC ĐỊNH) -->
+        <div id="screenCamera" class="absolute inset-0 flex flex-col items-center justify-center bg-black">
+            <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+            <img id="previewImage" alt="Trang sách" class="w-full h-full object-contain bg-black hidden">
+
+            <!-- Placeholder khi chưa bật camera -->
+            <div id="cameraPlaceholder" class="flex flex-col items-center justify-center text-center px-6 text-slate-300 gap-2.5 z-10">
+                <div class="w-14 h-14 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-camera text-2xl text-sky-400"></i>
+                </div>
+                <p id="camHintTitle" class="text-sm font-semibold text-white">Sẵn sàng mở Camera sau</p>
+                <p id="camHintDesc" class="text-xs text-slate-400 max-w-sm">
+                    Nếu mở bằng <code class="text-sky-300">file://</code> trên Windows/Android, trình duyệt sẽ chặn camera trực tiếp. Hãy chạy qua <code class="text-sky-300">localhost</code>/HTTPS hoặc bấm <strong>Tải ảnh trang sách</strong>.
+                </p>
+                <div class="flex flex-wrap items-center justify-center gap-2 mt-1">
+                    <button type="button" id="btnStartCam" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs active:scale-95 transition">
+                        <i class="fa-solid fa-video mr-1"></i> Thử bật Camera
+                    </button>
+                    <button type="button" id="btnPickImg" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs active:scale-95 transition">
+                        <i class="fa-solid fa-camera-retro mr-1"></i> Tải ảnh trang sách
+                    </button>
+                </div>
+            </div>
+
+            <!-- Khung căn nét ở giữa -->
+            <div id="focusFrame" class="pointer-events-none absolute inset-6 border-2 border-dashed border-white/45 rounded-3xl flex items-end justify-center pb-3">
+                <span id="focusModeTag" class="bg-slate-900/80 text-sky-200 text-[11px] font-semibold px-3 py-1 rounded-full">
+                    Chế độ: Đọc to
+                </span>
+            </div>
+
+            <!-- Tia quét khi đang gửi AI -->
+            <div id="scannerLine" class="scanner-line hidden"></div>
+        </div>
+
+        <!-- 2. MÀN HÌNH TRẢ LỜI CHỮ -->
+        <div id="screenAnswer" class="hidden absolute inset-0 flex flex-col bg-slate-900 p-4 overflow-hidden">
+            <div class="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-slate-700">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="answerModeBadge" class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/40 text-xs font-bold shrink-0">Đọc to</span>
+                    <span id="answerMeta" class="text-[11px] text-slate-400 truncate">SVGA</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="btnReplay" class="px-3 py-1.5 rounded-lg bg-emerald-600 active:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1">
+                        <i class="fa-solid fa-volume-high"></i> Đọc lại
+                    </button>
+                    <button type="button" id="btnStopSpeak" class="px-2.5 py-1.5 rounded-lg bg-slate-700 active:bg-slate-600 text-slate-200 text-xs font-bold">
+                        <i class="fa-solid fa-stop"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div id="answerText" class="flex-1 overflow-y-auto pt-4 pb-6 text-slate-100 text-lg leading-relaxed font-medium select-text"></div>
+
+            <div class="shrink-0 pt-2 text-center text-[11px] text-slate-400">
+                Bấm nút <strong class="text-sky-300">CHỤP LẠI</strong> bên dưới (hoặc phím Space) để dừng đọc và quay về Camera ngay
+            </div>
+        </div>
+    </main>
+
+    <!-- CỤM ĐIỀU KHIỂN DƯỚI CÙNG: 3 NÚT CHẾ ĐỘ (A / S / D) + NÚT CHỤP (SPACE) -->
+    <footer class="shrink-0 bg-slate-900 border-t border-slate-700 p-3 space-y-2.5 z-30">
+        <div class="grid grid-cols-3 gap-2" role="group" aria-label="Chọn chế độ">
+            <button type="button" id="modeBtn-read" data-mode="read" class="mode-btn-active py-2.5 px-2 rounded-xl border text-xs font-bold transition active:scale-95 flex flex-col items-center gap-0.5">
+                <span><i class="fa-solid fa-volume-high mr-1"></i>Đọc to</span>
+                <span class="text-[10px] opacity-85">(Phím A)</span>
+            </button>
+            <button type="button" id="modeBtn-hint" data-mode="hint" class="mode-btn-inactive py-2.5 px-2 rounded-xl border text-xs font-bold transition active:scale-95 flex flex-col items-center gap-0.5">
+                <span><i class="fa-solid fa-lightbulb mr-1"></i>Gợi ý</span>
+                <span class="text-[10px] opacity-85">(Phím S)</span>
+            </button>
+            <button type="button" id="modeBtn-summary" data-mode="summary" class="mode-btn-inactive py-2.5 px-2 rounded-xl border text-xs font-bold transition active:scale-95 flex flex-col items-center gap-0.5">
+                <span><i class="fa-solid fa-image mr-1"></i>Tóm tắt</span>
+                <span class="text-[10px] opacity-85">(Phím D)</span>
+            </button>
+        </div>
+
+        <button type="button" id="btnMainAction" class="w-full py-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 active:scale-[0.98] text-white font-extrabold text-lg shadow-lg shadow-sky-900/50 transition flex items-center justify-center gap-2.5">
+            <i id="mainBtnIcon" class="fa-solid fa-camera text-xl"></i>
+            <span id="mainBtnLabel">CHỤP & ĐỌC</span>
+        </button>
+    </footer>
+
+    <canvas id="captureCanvas" class="hidden"></canvas>
+    <audio id="ttsAudio" class="hidden"></audio>
+
+    <script>
+        const apiKey = "YOUR_GEMINI_API_KEY";
+        const MODEL_NAME = "gemini-3-flash-preview";
+
+        let appState = "CAMERA";
+        let currentMode = "read";
+        let mediaStream = null;
+        let hasUploadedImage = false;
+        let lastAiText = "";
+        let ttsQueue = [];
+        let isPlayingFallbackTTS = false;
+        let currentAbortController = null;
+        let requestSeq = 0;
+
+        const HISTORY_RULE = "QUY TẮC BẮT BUỘC: Chỉ xử lý những nội dung, chữ viết, câu hỏi hoặc hình ảnh liên quan đến môn Lịch sử (sự kiện, nhân vật, triều đại, chiến tranh, di tích, văn hóa lịch sử...). Nếu hình ảnh KHÔNG liên quan đến lịch sử, bạn PHẢI trả lời chính xác câu sau và không thêm bất kỳ từ nào khác: \"Tôi Là Kính Lúp Lịch Sử, Câu Hỏi Của Bạn Không Liên Quan Đến Lịch Sử Nên Tôi Không Thể Hỗ Trợ\". Khi nội dung LÀ lịch sử: TUYỆT ĐỐI KHÔNG chào hỏi, KHÔNG tự giới thiệu (không nói 'Chào em', 'Tôi là...'), mà đi thẳng ngay vào nội dung bài học bằng tiếng Việt.";
+
+        const SYSTEM_PROMPTS = {
+            read: `${HISTORY_RULE} Nhiệm vụ: Đọc lại chính xác, rõ ràng nội dung chữ tiếng Việt liên quan đến lịch sử xuất hiện trong ảnh trang sách. Giữ giọng điệu tự nhiên, dễ nghe khi phát bằng giọng đọc.`,
+            hint: `${HISTORY_RULE} Nhiệm vụ: Khi nhìn thấy câu hỏi hoặc bài tập lịch sử trong ảnh, hãy tập trung thẳng vào trọng tâm câu hỏi, viết thật ngắn gọn, súc tích (1-3 câu), KHÔNG giải thích dài dòng lan man. Chỉ đưa ra gợi ý để học sinh biết hướng suy nghĩ hoặc đáp án nên là gì, TUYỆT ĐỐI KHÔNG nói thẳng hay suy ra trực tiếp đáp án cuối cùng.`,
+            summary: `${HISTORY_RULE} Nhiệm vụ: Khi nhìn thấy bản đồ, lược đồ hoặc tranh minh họa về chiến trận/lịch sử trong ảnh, TUYỆT ĐỐI KHÔNG mô tả hay giới thiệu bức tranh/bản đồ (không nói "Bức tranh vẽ...", "Đây là bản đồ...", "Trên lược đồ thể hiện..."). Hãy đi thẳng vào kể tóm tắt thật ngắn gọn (3-5 câu), sinh động, dễ hiểu về diễn biến và ý nghĩa của trận đánh/sự kiện lịch sử liên quan đến bức ảnh đó.`
+        };
+
+        const MODE_LABELS = {
+            read: "Đọc to",
+            hint: "Gợi ý bài tập",
+            summary: "Tóm tắt tranh"
+        };
+
+        function showDiag(msg) {
+            const banner = document.getElementById("diagBanner");
+            const text = document.getElementById("diagText");
+            text.textContent = msg;
+            banner.classList.remove("hidden");
+        }
+
+        function hideDiag() {
+            document.getElementById("diagBanner").classList.add("hidden");
+        }
+
+        window.addEventListener("error", (e) => {
+            showDiag("Lỗi JS: " + (e.message || "Không xác định"));
+        });
+
+        function setStatus(type, text) {
+            const dot = document.getElementById("statusDot");
+            const label = document.getElementById("statusText");
+            label.textContent = text;
+            if (type === "ready") {
+                dot.className = "w-3 h-3 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_#34d399]";
+            } else if (type === "busy") {
+                dot.className = "w-3 h-3 rounded-full bg-amber-400 shrink-0 animate-pulse shadow-[0_0_8px_#facc15]";
+            } else {
+                dot.className = "w-3 h-3 rounded-full bg-rose-500 shrink-0 shadow-[0_0_8px_#f43f5e]";
+            }
+        }
+
+        function setAppState(newState) {
+            appState = newState;
+            const screenCamera = document.getElementById("screenCamera");
+            const screenAnswer = document.getElementById("screenAnswer");
+            const scanner = document.getElementById("scannerLine");
+            const mainBtn = document.getElementById("btnMainAction");
+            const mainIcon = document.getElementById("mainBtnIcon");
+            const mainLabel = document.getElementById("mainBtnLabel");
+
+            if (newState === "CAMERA") {
+                screenCamera.classList.remove("hidden");
+                screenAnswer.classList.add("hidden");
+                scanner.classList.add("hidden");
+                mainBtn.disabled = false;
+                mainBtn.className = "w-full py-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 active:scale-[0.98] text-white font-extrabold text-lg shadow-lg shadow-sky-900/50 transition flex items-center justify-center gap-2.5";
+                mainIcon.className = "fa-solid fa-camera text-xl";
+                mainLabel.textContent = "CHỤP & ĐỌC";
+                setStatus("ready", "Camera sẵn sàng • " + MODE_LABELS[currentMode]);
+            } else if (newState === "ANALYZING") {
+                screenCamera.classList.remove("hidden");
+                screenAnswer.classList.add("hidden");
+                scanner.classList.remove("hidden");
+                mainBtn.disabled = false;
+                mainBtn.className = "w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 active:scale-[0.98] text-white font-extrabold text-lg shadow-lg shadow-amber-900/50 transition flex items-center justify-center gap-2.5";
+                mainIcon.className = "fa-solid fa-spinner fa-spin text-xl";
+                mainLabel.textContent = "ĐANG PHÂN TÍCH (BẤM ĐỂ HỦY)";
+                setStatus("busy", "Đang gửi AI (" + MODE_LABELS[currentMode] + ")...");
+            } else if (newState === "ANSWER") {
+                screenCamera.classList.add("hidden");
+                screenAnswer.classList.remove("hidden");
+                scanner.classList.add("hidden");
+                mainBtn.disabled = false;
+                mainBtn.className = "w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 active:scale-[0.98] text-white font-extrabold text-lg shadow-lg shadow-emerald-900/50 transition flex items-center justify-center gap-2.5";
+                mainIcon.className = "fa-solid fa-rotate-left text-xl";
+                mainLabel.textContent = "CHỤP LẠI (VỀ CAMERA)";
+                setStatus("ready", "Đã hoàn tất • " + MODE_LABELS[currentMode]);
+            }
+        }
+
+        function stopAndReturnToCamera() {
+            requestSeq += 1;
+            if (currentAbortController) {
+                currentAbortController.abort();
+                currentAbortController = null;
+            }
+            stopSpeaking();
+            hideDiag();
+            setAppState("CAMERA");
+        }
+
+        function selectMode(mode) {
+            if (!SYSTEM_PROMPTS[mode]) return;
+            currentMode = mode;
+            ["read", "hint", "summary"].forEach(m => {
+                const btn = document.getElementById("modeBtn-" + m);
+                if (!btn) return;
+                btn.classList.toggle("mode-btn-active", m === mode);
+                btn.classList.toggle("mode-btn-inactive", m !== mode);
+                btn.setAttribute("aria-pressed", m === mode ? "true" : "false");
+            });
+            const focusTag = document.getElementById("focusModeTag");
+            if (focusTag) focusTag.textContent = "Chế độ: " + MODE_LABELS[mode];
+            if (appState === "CAMERA") {
+                setStatus("ready", "Chế độ: " + MODE_LABELS[mode]);
+            } else if (appState === "ANSWER") {
+                document.getElementById("answerModeBadge").textContent = MODE_LABELS[mode];
+                showDiag("Đã đổi sang chế độ " + MODE_LABELS[mode] + " cho lần chụp tiếp theo.");
+            }
+        }
+
+        function triggerNativeCamera() {
+            const input = document.getElementById("imageUpload");
+            if (input) input.click();
+        }
+
+        function isLocalOrigin() {
+            const h = location.hostname;
+            return window.isSecureContext || h === "localhost" || h === "127.0.0.1" || h === "[::1]";
+        }
+
+        async function startCamera() {
+            hideDiag();
+            if (!isLocalOrigin()) {
+                setStatus("error", "Bị chặn do file:// (cần localhost/HTTPS)");
+                showDiag(
+                    "Đang mở qua " + (location.protocol || "file://") + " nên Chrome/Edge chặn getUserMedia. " +
+                    "Chạy: python -m http.server 8000 rồi mở http://localhost:8000/kinh_lup_lich_su_android_v3.html (hoặc bấm 'Tải ảnh trang sách')."
+                );
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                setStatus("error", "Trình duyệt không hỗ trợ Camera API");
+                showDiag("Không tìm thấy navigator.mediaDevices.getUserMedia. Hãy bấm 'Tải ảnh trang sách'.");
+                return;
+            }
+
+            try {
+                if (mediaStream) {
+                    mediaStream.getTracks().forEach(t => t.stop());
+                }
+                const attempts = [
+                    { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+                    { video: true, audio: false }
+                ];
+                let stream = null;
+                let lastErr = null;
+                for (const constraints of attempts) {
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia(constraints);
+                        if (stream) break;
+                    } catch (e) {
+                        lastErr = e;
+                    }
+                }
+                if (!stream) throw lastErr || new Error("Không mở được luồng camera");
+
+                mediaStream = stream;
+                const video = document.getElementById("cameraVideo");
+                const img = document.getElementById("previewImage");
+                const placeholder = document.getElementById("cameraPlaceholder");
+                video.srcObject = mediaStream;
+                await video.play().catch(() => {});
+                video.classList.remove("hidden");
+                img.classList.add("hidden");
+                placeholder.classList.add("hidden");
+                hasUploadedImage = false;
+                setStatus("ready", "Camera đã bật • " + MODE_LABELS[currentMode]);
+            } catch (err) {
+                console.error(err);
+                setStatus("error", "Không mở được camera");
+                const reason = err && err.name === "NotAllowedError"
+                    ? "Chưa cấp quyền Camera trong trình duyệt."
+                    : (err && err.name === "NotFoundError" ? "Không tìm thấy webcam/camera trên máy." : (err && err.message ? err.message : "Lỗi không xác định"));
+                showDiag("Camera lỗi: " + reason + " — Dùng 'Tải ảnh trang sách' để test ngay.");
+            }
+        }
+
+        function handleImageUpload(event) {
+            const file = event && event.target && event.target.files ? event.target.files[0] : null;
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                if (mediaStream) {
+                    mediaStream.getTracks().forEach(t => t.stop());
+                    mediaStream = null;
+                }
+                const video = document.getElementById("cameraVideo");
+                const img = document.getElementById("previewImage");
+                const placeholder = document.getElementById("cameraPlaceholder");
+                video.classList.add("hidden");
+                img.onload = function () {
+                    hasUploadedImage = true;
+                    hideDiag();
+                    setAppState("CAMERA");
+                    setStatus("ready", "Đã nạp ảnh • " + MODE_LABELS[currentMode]);
+                };
+                img.src = e.target.result;
+                img.classList.remove("hidden");
+                placeholder.classList.add("hidden");
+                event.target.value = "";
+            };
+            reader.onerror = function () {
+                showDiag("Không đọc được file ảnh đã chọn.");
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function captureFrameAsBase64() {
+            const canvas = document.getElementById("captureCanvas");
+            const ctx = canvas.getContext("2d");
+            const video = document.getElementById("cameraVideo");
+            const img = document.getElementById("previewImage");
+
+            let srcEl = null, srcW = 0, srcH = 0;
+            if (mediaStream && !video.classList.contains("hidden") && video.videoWidth > 0) {
+                srcEl = video; srcW = video.videoWidth; srcH = video.videoHeight;
+            } else if (hasUploadedImage && !img.classList.contains("hidden") && img.naturalWidth > 0) {
+                srcEl = img; srcW = img.naturalWidth; srcH = img.naturalHeight;
+            } else {
+                return null;
+            }
+
+            const ratio = Math.min(800 / srcW, 600 / srcH, 1);
+            canvas.width = Math.round(srcW * ratio);
+            canvas.height = Math.round(srcH * ratio);
+            ctx.drawImage(srcEl, 0, 0, canvas.width, canvas.height);
+
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+            const base64Data = dataUrl.split(",")[1];
+            const sizeKB = Math.round((base64Data.length * 3) / 4 / 1024);
+            return { base64Data, sizeKB };
+        }
+
+        async function callGeminiVision(base64Data, mode, signal) {
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${apiKey}`;
+            const userPrompt = mode === "read"
+                ? "Kiểm tra ảnh có liên quan đến lịch sử không. Nếu có, hãy đọc nội dung chữ trong ảnh trang sách này bằng tiếng Việt, không chào hỏi, đi thẳng vào nội dung. Nếu không, trả lời đúng câu từ chối đã quy định."
+                : mode === "hint"
+                ? "Kiểm tra ảnh có liên quan đến lịch sử không. Nếu có, hãy tập trung thẳng vào câu hỏi trong ảnh và đưa ra gợi ý thật ngắn gọn (1-3 câu, không dài dòng) để học sinh biết hướng tìm đáp án, tuyệt đối không nói thẳng đáp án cuối cùng, không chào hỏi. Nếu không, trả lời đúng câu từ chối đã quy định."
+                : "Kiểm tra ảnh có liên quan đến lịch sử không. Nếu có, tuyệt đối không mô tả hay giới thiệu bức tranh/bản đồ, mà hãy đi thẳng vào kể tóm tắt trận đánh hoặc sự kiện lịch sử liên quan đến bức ảnh này bằng tiếng Việt (không chào hỏi). Nếu không, trả lời đúng câu từ chối đã quy định.";
+
+            const payload = {
+                systemInstruction: { parts: [{ text: SYSTEM_PROMPTS[mode] }] },
+                contents: [{
+                    role: "user",
+                    parts: [
+                        { text: userPrompt },
+                        { inlineData: { mimeType: "image/jpeg", data: base64Data } }
+                    ]
+                }]
+            };
+
+            const resp = await fetch(apiUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+                signal
+            });
+            if (!resp.ok) throw new Error("HTTP " + resp.status);
+            const data = await resp.json();
+            const text = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
+                ? data.candidates[0].content.parts[0].text
+                : "";
+            if (!text) throw new Error("Phản hồi rỗng");
+            return text.trim();
+        }
+
+        async function onMainButtonPressed() {
+            // Đang đọc kết quả hoặc đang phân tích -> dừng ngay & quay về Camera liền
+            if (appState === "ANSWER" || appState === "ANALYZING") {
+                stopAndReturnToCamera();
+                return;
+            }
+
+            stopSpeaking();
+            if (!navigator.onLine) {
+                setStatus("error", "Mất kết nối mạng!");
+                document.getElementById("answerModeBadge").textContent = "Lỗi mạng";
+                document.getElementById("answerMeta").textContent = "Offline";
+                document.getElementById("answerText").textContent = "Kính lúp đang mất kết nối Wi-Fi/4G. Hãy kiểm tra mạng rồi bấm CHỤP LẠI.";
+                setAppState("ANSWER");
+                return;
+            }
+
+            const frame = captureFrameAsBase64();
+            if (!frame) {
+                showDiag("Chưa có ảnh trang sách. Đang mở trình chọn ảnh...");
+                triggerNativeCamera();
+                return;
+            }
+
+            const mySeq = ++requestSeq;
+            currentAbortController = new AbortController();
+            setAppState("ANALYZING");
+            const t0 = performance.now();
+
+            try {
+                const aiText = await callGeminiVision(frame.base64Data, currentMode, currentAbortController.signal);
+                if (mySeq !== requestSeq) return;
+                currentAbortController = null;
+
+                const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+                lastAiText = aiText;
+
+                const badge = document.getElementById("latencyBadge");
+                badge.textContent = elapsed + "s";
+                badge.classList.remove("hidden");
+
+                document.getElementById("answerModeBadge").textContent = MODE_LABELS[currentMode];
+                document.getElementById("answerMeta").textContent = `SVGA ${frame.sizeKB} KB • ${elapsed}s`;
+                document.getElementById("answerText").textContent = aiText;
+
+                setAppState("ANSWER");
+                speakText(aiText);
+            } catch (err) {
+                if (err && err.name === "AbortError") return;
+                if (mySeq !== requestSeq) return;
+                currentAbortController = null;
+                console.error(err);
+                document.getElementById("answerModeBadge").textContent = "Lỗi AI";
+                document.getElementById("answerMeta").textContent = err.message;
+                document.getElementById("answerText").textContent = "Không thể kết nối AI (" + err.message + "). Vui lòng bấm CHỤP LẠI để thử lại.";
+                setAppState("ANSWER");
+                setStatus("error", "Lỗi gọi AI");
+            }
+        }
+
+        function getVietnameseVoice() {
+            if (!("speechSynthesis" in window)) return null;
+            const voices = window.speechSynthesis.getVoices();
+            return voices.find(v => v.lang.toLowerCase().replace("_", "-") === "vi-vn")
+                || voices.find(v => v.lang.toLowerCase().startsWith("vi"))
+                || null;
+        }
+
+        function splitTextIntoChunks(text, maxLen = 170) {
+            const cleanText = text.replace(/[*#_`]/g, "").replace(/\s+/g, " ").trim();
+            if (!cleanText) return [];
+            const sentences = cleanText.match(/[^.!?\n]+[.!?\n]*/g) || [cleanText];
+            const chunks = [];
+            let current = "";
+            for (const s of sentences) {
+                if ((current + s).length <= maxLen) {
+                    current += s;
+                } else {
+                    if (current.trim()) chunks.push(current.trim());
+                    current = s.length <= maxLen ? s : s.slice(0, maxLen);
+                }
+            }
+            if (current.trim()) chunks.push(current.trim());
+            return chunks;
+        }
+
+        function playFallbackTTS(text) {
+            const audio = document.getElementById("ttsAudio");
+            ttsQueue = splitTextIntoChunks(text, 170);
+            if (!ttsQueue.length) return;
+            isPlayingFallbackTTS = true;
+            const next = () => {
+                if (!isPlayingFallbackTTS || !ttsQueue.length) {
+                    isPlayingFallbackTTS = false;
+                    return;
+                }
+                const chunk = ttsQueue.shift();
+                audio.src = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunk)}&tl=vi&client=tw-ob`;
+                audio.onended = next;
+                audio.onerror = next;
+                audio.play().catch(() => { isPlayingFallbackTTS = false; });
+            };
+            next();
+        }
+
+        function speakText(text) {
+            stopSpeaking();
+            const cleanText = (text || "").replace(/[*#_`]/g, "").trim();
+            if (!cleanText) return;
+            const viVoice = getVietnameseVoice();
+            if (viVoice && "speechSynthesis" in window) {
+                const u = new SpeechSynthesisUtterance(cleanText);
+                u.voice = viVoice;
+                u.lang = "vi-VN";
+                u.rate = 0.95;
+                u.pitch = 1.05;
+                window.speechSynthesis.speak(u);
+            } else {
+                playFallbackTTS(cleanText);
+            }
+        }
+
+        function speakCurrentText() {
+            if (lastAiText) speakText(lastAiText);
+        }
+
+        function stopSpeaking() {
+            if ("speechSynthesis" in window) {
+                window.speechSynthesis.cancel();
+            }
+            const audio = document.getElementById("ttsAudio");
+            if (audio) {
+                audio.onended = null;
+                audio.onerror = null;
+                audio.pause();
+                audio.currentTime = 0;
+                audio.removeAttribute("src");
+            }
+            isPlayingFallbackTTS = false;
+            ttsQueue = [];
+        }
+
+        document.getElementById("btnCloseDiag").addEventListener("click", hideDiag);
+        document.getElementById("btnStartCam").addEventListener("click", startCamera);
+        document.getElementById("btnPickImg").addEventListener("click", triggerNativeCamera);
+        document.getElementById("imageUpload").addEventListener("change", handleImageUpload);
+        document.getElementById("btnReplay").addEventListener("click", speakCurrentText);
+        document.getElementById("btnStopSpeak").addEventListener("click", stopSpeaking);
+        document.getElementById("btnMainAction").addEventListener("click", onMainButtonPressed);
+
+        ["read", "hint", "summary"].forEach(m => {
+            const btn = document.getElementById("modeBtn-" + m);
+            if (btn) {
+                btn.addEventListener("click", (e) => {
+                    e.preventDefault();
+                    selectMode(m);
+                });
+            }
+        });
+
+        document.addEventListener("keydown", (e) => {
+            if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+            const k = e.key.toLowerCase();
+            if (k === "a") selectMode("read");
+            else if (k === "s") selectMode("hint");
+            else if (k === "d") selectMode("summary");
+            else if (e.code === "Space" || e.key === " ") {
+                e.preventDefault();
+                if (e.repeat) return;
+                onMainButtonPressed();
+            }
+        });
+
+        window.addEventListener("load", () => {
+            selectMode("read");
+            startCamera();
+        });
+    </script>
+</body>
+</html>

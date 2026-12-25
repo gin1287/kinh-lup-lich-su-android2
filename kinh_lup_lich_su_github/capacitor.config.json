@@ -1,0 +1,8 @@
+{
+  "appId": "com.duy.kinhlupllichsu",
+  "appName": "Kính Lúp Lịch Sử",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
